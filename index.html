@@ -512,10 +512,74 @@ section>.inner{width:100%;max-width:100%}
   .royal-corner:after{font-size:24px;top:13px;left:13px}
 }
 
+
+/* SLIDE 1 PLAQUE FIX: the gold box now sits in normal flow under the envelope,
+   so it can never be clipped by the cover's edge on any phone size. */
+.hero{padding:28px 16px 44px}
+.envelope-wrap{
+  height:auto;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  margin-top:16px;
+}
+.envelope-wrap .envelope{flex:none}
+.family-plaque{
+  position:relative;
+  left:auto;
+  top:auto;
+  transform:translateY(14px);
+  width:min(100%,372px);
+  max-width:100%;
+  margin-top:-18px;
+  padding:13px 12px;
+  border-width:2px;
+  font-size:clamp(13px,3.9vw,17px);
+  letter-spacing:.02em;
+  line-height:1.2;
+}
+.family-plaque span{overflow-wrap:break-word}
+.envelope.open~.family-plaque{transform:none}
+@media(max-width:360px){
+  .family-plaque{padding:11px 8px;font-size:12.5px;letter-spacing:0}
+}
+
+
+/* SLIDE 1 NAMES: brighter, bolder text with a soft dark glow so the names stand out. */
+.hero h1{
+  font-weight:700;
+  letter-spacing:-.01em;
+  line-height:.95;
+}
+.hero h1 #heroGroom,
+.hero h1 #heroPartner{
+  color:#fff6dc;
+  font-weight:700;
+  text-shadow:0 2px 0 #3a0015,0 0 14px #0009,0 0 26px #e3ad2833;
+}
+.hero h1 .amp{
+  color:#ffd86b;
+  font-weight:700;
+  text-shadow:0 2px 0 #3a0015,0 0 14px #e3ad2877;
+}
+
+
+/* ENVELOPE ASH EFFECT: after the flap opens, the envelope crumbles into drifting ash. */
+.envelope.ashing{filter:url(#ashFx) drop-shadow(0 24px 26px #080006aa)}
+.ash-layer{position:fixed;inset:0;z-index:60;pointer-events:none;overflow:hidden}
+.ash-layer i{position:absolute;display:block;border-radius:40%;opacity:0;will-change:transform,opacity}
+
 </style>
 </head>
 <!-- BODY: visible invitation cover, invitation slides, footer, audio, and JavaScript. -->
 <body>
+<!-- ASH FILTER: noise-based displacement used to break the envelope apart as it burns away. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="ashFx" x="-25%" y="-25%" width="150%" height="150%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap id="ashMap" in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 <!-- SLIDE 1: opening cover with couple names, crest, envelope, and wax seal. -->
 <header class="hero" id="top">
 <div class="hero-inner">
@@ -717,13 +781,75 @@ function openInvite(){
 
   $("envelope").classList.add("open");
 
-  setTimeout(()=>{
-    $("invitation").hidden=false;
-    $("footer").hidden=false;
-    document.querySelectorAll(".reveal").forEach(el=>observer.observe(el));
-    $("invitation").scrollIntoView({behavior:"smooth"});
-    startSlideshow();
-  },950);
+  // 1) The flap opens (about 0.9s), 2) the envelope turns to ash, 3) the slides appear.
+  setTimeout(()=>ashEnvelope(()=>setTimeout(showInvitation,250)),900);
+}
+
+// Reveal the invitation slides, start reveal animations, and begin the slideshow.
+function showInvitation(){
+  $("invitation").hidden=false;
+  $("footer").hidden=false;
+  document.querySelectorAll(".reveal").forEach(el=>observer.observe(el));
+  $("invitation").scrollIntoView({behavior:"smooth"});
+  startSlideshow();
+}
+
+// Turn the opened envelope into ash: the picture breaks apart with a noise displacement,
+// fades upward, and hundreds of tiny ash flakes drift away on an imaginary breeze.
+function ashEnvelope(done){
+  const env=$("envelope");
+  const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(reduceMotion||!env.animate){env.style.visibility="hidden";done();return;}
+
+  const r=env.getBoundingClientRect();
+  const layer=document.createElement("div");
+  layer.className="ash-layer";
+  document.body.appendChild(layer);
+
+  // Ash greys, burnt cream, gold flecks and a few glowing embers.
+  const colors=["#2c2328","#4a4046","#7b7178","#a79ea3","#d9b77f","#f2d7a8","#e3ad28","#ff9f43"];
+  const count=window.innerWidth<500?80:120;
+  const dur=1500;
+
+  for(let i=0;i<count;i++){
+    const p=document.createElement("i");
+    const size=2+Math.random()*5;
+    const x=r.left+Math.random()*r.width;
+    const y=r.top+Math.random()*r.height;
+    const ember=Math.random()<.08;
+    p.style.cssText=`left:${x}px;top:${y}px;width:${size}px;height:${size*(.6+Math.random()*.9)}px;background:${ember?"#ff9f43":colors[Math.floor(Math.random()*(colors.length-1))]};${ember?"box-shadow:0 0 6px #ff7a18;":""}`;
+    layer.appendChild(p);
+
+    // Flakes near the top break away first; all of them drift up and sideways.
+    const delay=(1-(y-r.top)/r.height)*450+Math.random()*350;
+    const dx=(Math.random()-.25)*150;
+    const dy=-(40+Math.random()*150);
+    const rot=(Math.random()-.5)*540;
+    p.animate([
+      {opacity:0,transform:"translate(0,0) rotate(0deg) scale(1)"},
+      {opacity:.95,transform:`translate(${dx*.15}px,${dy*.12}px) rotate(${rot*.2}deg) scale(1)`,offset:.12},
+      {opacity:0,transform:`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.2)`}
+    ],{duration:1100+Math.random()*1200,delay,easing:"cubic-bezier(.2,.6,.3,1)",fill:"both"});
+  }
+  setTimeout(()=>layer.remove(),3400);
+
+  // The envelope itself crumbles (displacement grows) while fading and lifting slightly.
+  env.classList.add("ashing");
+  env.animate([
+    {opacity:1,transform:"translateY(0) scale(1)"},
+    {opacity:.85,offset:.45},
+    {opacity:0,transform:"translateY(-26px) scale(1.04)"}
+  ],{duration:dur,easing:"ease-in",fill:"forwards"});
+
+  const map=$("ashMap");
+  const t0=performance.now();
+  function step(now){
+    const t=Math.min((now-t0)/dur,1);
+    map.setAttribute("scale",(t*t*150).toFixed(1));
+    if(t<1){requestAnimationFrame(step);}
+    else{env.style.visibility="hidden";done();}
+  }
+  requestAnimationFrame(step);
 }
 
 // Holds the interval ID so the slideshow cannot accidentally start twice.
